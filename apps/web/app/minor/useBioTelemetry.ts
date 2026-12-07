@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { Capacitor, registerPlugin } from "@capacitor/core";
 import {
   ESP32ConnectionStatus,
   PhysiologicalMetrics,
@@ -13,6 +14,16 @@ import {
   PPGHemoglobinResponse,
   MLInferenceMeta,
 } from "./types";
+
+interface Esp32TcpPlugin {
+  readChunk(options: {
+    host: string;
+    port: number;
+    timeoutMs?: number;
+  }): Promise<{ connected: boolean; data: string }>;
+}
+
+const Esp32Tcp = registerPlugin<Esp32TcpPlugin>("Esp32Tcp");
 
 export const DEFAULT_ML_BASE_URL =
   "https://interspatial-florentina-nonsecludedly.ngrok-free.dev";
@@ -28,6 +39,120 @@ function segmentInto187Windows(samples: number[]): number[][] {
     windows.push(samples.slice(i, i + ML_WINDOW_SIZE));
   }
   return windows;
+}
+
+function toFinite(val: unknown): number | null {
+  if (typeof val === "number") return Number.isFinite(val) ? val : null;
+  if (typeof val === "string" && val.trim() !== "") {
+    const n = Number(val.trim());
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+
+function parseClientEsp32Chunk(
+  rawText: string,
+  sessionStartMs: number,
+  ecgOffset: number,
+  ppgOffset: number
+): { ecg: ECGSample[]; ppg: PPGSample[]; dropped: number } {
+  const ecg: ECGSample[] = [];
+  const ppg: PPGSample[] = [];
+  let dropped = 0;
+  const trimmed = rawText.trim();
+  if (!trimmed) return { ecg, ppg, dropped };
+
+  const nowIso = new Date().toISOString();
+  const relTime = () => Number(((Date.now() - sessionStartMs) / 1000).toFixed(3));
+
+  const pushEcg = (v: number) => {
+    const t = relTime();
+    ecg.push({
+      sampleNumber: ecgOffset + ecg.length + 1,
+      timestamp: nowIso,
+      time: t,
+      label: `${t.toFixed(1)}s`,
+      ecg: v,
+    });
+  };
+  const pushPpg = (red: number, ir: number) => {
+    const t = relTime();
+    ppg.push({
+      sampleNumber: ppgOffset + ppg.length + 1,
+      timestamp: nowIso,
+      time: t,
+      label: `${t.toFixed(1)}s`,
+      red,
+      ir,
+    });
+  };
+
+  if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      const items = Array.isArray(parsed) ? parsed : [parsed];
+      for (const item of items) {
+        if (typeof item === "number") {
+          if (Number.isFinite(item)) pushEcg(item);
+          else dropped += 1;
+        } else if (item && typeof item === "object") {
+          const obj = item as Record<string, unknown>;
+          const ecgArr = obj.ecgSamples ?? obj.beats ?? obj.samples;
+          if (Array.isArray(ecgArr)) {
+            for (const s of ecgArr) {
+              const n = toFinite(s);
+              if (n !== null) pushEcg(n);
+              else dropped += 1;
+            }
+          } else if (obj.ecg !== undefined || obj.raw_adc !== undefined || obj.adc !== undefined || obj.raw !== undefined) {
+            const n = toFinite(obj.ecg ?? obj.raw_adc ?? obj.adc ?? obj.raw);
+            if (n !== null) pushEcg(n);
+            else dropped += 1;
+          }
+          const redArr = obj.red_channel ?? obj.ppgRed;
+          const irArr = obj.ir_channel ?? obj.ppgIr;
+          if (Array.isArray(redArr) && Array.isArray(irArr)) {
+            const count = Math.min(redArr.length, irArr.length);
+            for (let i = 0; i < count; i++) {
+              const r = toFinite(redArr[i]);
+              const ir = toFinite(irArr[i]);
+              if (r !== null && ir !== null) pushPpg(r, ir);
+              else dropped += 1;
+            }
+          } else if (obj.red !== undefined && obj.ir !== undefined) {
+            const r = toFinite(obj.red);
+            const ir = toFinite(obj.ir);
+            if (r !== null && ir !== null) pushPpg(r, ir);
+            else dropped += 1;
+          }
+        }
+      }
+      return { ecg, ppg, dropped };
+    } catch {
+      // fall through to line-based parsing
+    }
+  }
+
+  for (const line of trimmed.split(/\r?\n/)) {
+    const clean = line.trim();
+    if (!clean) continue;
+    if (clean.includes(",")) {
+      const parts = clean.split(",").map(toFinite);
+      if (parts.length === 2 && parts[0] !== null && parts[1] !== null) {
+        pushPpg(parts[0], parts[1]);
+      } else if (parts.length >= 3 && parts[0] !== null && parts[1] !== null && parts[2] !== null) {
+        pushEcg(parts[0]);
+        pushPpg(parts[1], parts[2]);
+      } else {
+        dropped += 1;
+      }
+    } else {
+      const n = toFinite(clean);
+      if (n !== null) pushEcg(n);
+      else dropped += 1;
+    }
+  }
+  return { ecg, ppg, dropped };
 }
 
 const CLEAN_METRICS: PhysiologicalMetrics = {
@@ -70,8 +195,11 @@ export function useBioTelemetry() {
   const [ecgMlError, setEcgMlError] = useState<string | null>(null);
   const [ppgMlError, setPpgMlError] = useState<string | null>(null);
   const [mlMeta, setMlMeta] = useState<MLInferenceMeta | null>(null);
+  const [autoSendMl, setAutoSendMl] = useState<boolean>(true);
 
   const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const lastAutoEcgWindowRef = useRef<number>(0);
+  const lastAutoPpgWindowRef = useRef<number>(0);
 
   const stopPolling = useCallback(() => {
     if (pollTimerRef.current) {
@@ -162,6 +290,8 @@ export function useBioTelemetry() {
     setEcgMlError(null);
     setPpgMlError(null);
     setMlMeta(null);
+    lastAutoEcgWindowRef.current = 0;
+    lastAutoPpgWindowRef.current = 0;
 
     try {
       await fetch(`${API_BASE_URL}/api/esp32`, { method: "DELETE" });
@@ -181,6 +311,83 @@ export function useBioTelemetry() {
     setConnectionError(null);
   }, [stopPolling]);
 
+  const sessionStartMsRef = useRef<number>(Date.now());
+  const ecgCountRef = useRef<number>(0);
+  const ppgCountRef = useRef<number>(0);
+
+  // Direct on-device ESP32 collection over phone hotspot/Wi-Fi (HTTP or native TCP)
+  const pollEsp32Direct = useCallback(
+    async (host: string, port: number): Promise<ESP32ConnectionStatus> => {
+      let rawText = "";
+      if (host.startsWith("http://") || host.startsWith("https://")) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 2500);
+        try {
+          const res = await fetch(host, {
+            method: "GET",
+            signal: controller.signal,
+            cache: "no-store",
+          });
+          if (!res.ok) {
+            throw new Error(`ESP32 HTTP ${res.status}: ${res.statusText}`);
+          }
+          rawText = await res.text();
+        } finally {
+          clearTimeout(timer);
+        }
+      } else if (Capacitor.isNativePlatform()) {
+        const res = await Esp32Tcp.readChunk({
+          host,
+          port,
+          timeoutMs: 2500,
+        });
+        rawText = res.data || "";
+      } else {
+        // Browser fallback: try HTTP on the specified IP
+        const url = `http://${host}${port && port !== 80 ? `:${port}` : ""}`;
+        const res = await fetch(url, { method: "GET", cache: "no-store" });
+        if (!res.ok) throw new Error(`ESP32 HTTP ${res.status}`);
+        rawText = await res.text();
+      }
+
+      const parsed = parseClientEsp32Chunk(
+        rawText,
+        sessionStartMsRef.current,
+        ecgCountRef.current,
+        ppgCountRef.current
+      );
+
+      if (parsed.ecg.length > 0) {
+        ecgCountRef.current += parsed.ecg.length;
+        setRawEcgStream((prev) => [...prev, ...parsed.ecg].slice(-2000));
+      }
+      if (parsed.ppg.length > 0) {
+        ppgCountRef.current += parsed.ppg.length;
+        setRawPpgStream((prev) => [...prev, ...parsed.ppg].slice(-2000));
+      }
+      if (parsed.dropped > 0) {
+        setDroppedSamples((prev) => prev + parsed.dropped);
+      }
+
+      const elapsedSec = Math.max(
+        0.1,
+        (Date.now() - sessionStartMsRef.current) / 1000
+      );
+      const total = Math.max(ecgCountRef.current, ppgCountRef.current);
+      if (total > 0) {
+        setMetrics((prev) => ({
+          ...prev,
+          samplingRateHz: Number((total / elapsedSec).toFixed(1)),
+        }));
+      }
+
+      return parsed.ecg.length > 0 || parsed.ppg.length > 0
+        ? "Receiving Data"
+        : "Connected";
+    },
+    []
+  );
+
   // Real ESP32 Wi-Fi Sync: never simulates success
   const syncWithEsp32 = useCallback(
     async (hostOverride?: string, portOverride?: number) => {
@@ -190,9 +397,54 @@ export function useBioTelemetry() {
 
       setConnectionStatus("Connecting");
       setConnectionError(null);
+      sessionStartMsRef.current = Date.now();
+      ecgCountRef.current = rawEcgStream.length;
+      ppgCountRef.current = rawPpgStream.length;
 
+      // 1. If running in standalone APK (no Next.js backend URL), collect directly on-device
+      const useDirectMode = Capacitor.isNativePlatform() && !API_BASE_URL;
+
+      if (useDirectMode) {
+        if (!targetHost) {
+          setConnectionStatus("Connection Failed");
+          setConnectionError(
+            "Enter your ESP32 hotspot IP (e.g. 192.168.4.1 or http://192.168.x.x/data) and tap Sync with ESP32."
+          );
+          return;
+        }
+        try {
+          const st = await pollEsp32Direct(targetHost, targetPort);
+          setConnectionStatus(st);
+          setLastSyncTime(new Date().toLocaleTimeString());
+
+          pollTimerRef.current = setInterval(async () => {
+            try {
+              const nextSt = await pollEsp32Direct(targetHost, targetPort);
+              setConnectionStatus(nextSt);
+              setLastSyncTime(new Date().toLocaleTimeString());
+            } catch (err: unknown) {
+              setConnectionStatus("Connection Failed");
+              setConnectionError(
+                err instanceof Error ? err.message : "Lost connection to ESP32."
+              );
+              stopPolling();
+            }
+          }, 1000);
+          return;
+        } catch (err: unknown) {
+          setConnectionStatus("Connection Failed");
+          setConnectionError(
+            err instanceof Error
+              ? err.message
+              : `Unable to reach ESP32 at ${targetHost}:${targetPort}`
+          );
+          return;
+        }
+      }
+
+      // 2. Next.js backend mode (or hosted API_BASE_URL)
       try {
-        const res = await fetch("/api/esp32/sync", {
+        const res = await fetch(`${API_BASE_URL}/api/esp32/sync`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -219,11 +471,10 @@ export function useBioTelemetry() {
 
         setLastSyncTime(new Date().toLocaleTimeString());
 
-        // Start continuous Wi-Fi packet polling while connected
         pollTimerRef.current = setInterval(async () => {
           try {
             const pollRes = targetHost
-              ? await fetch("/api/esp32/sync", {
+              ? await fetch(`${API_BASE_URL}/api/esp32/sync`, {
                   method: "POST",
                   headers: { "Content-Type": "application/json" },
                   body: JSON.stringify({
@@ -232,7 +483,7 @@ export function useBioTelemetry() {
                     timeoutMs: 1200,
                   }),
                 })
-              : await fetch("/api/esp32");
+              : await fetch(`${API_BASE_URL}/api/esp32`);
 
             const pollJson = await pollRes.json();
             if (!pollRes.ok) {
@@ -262,7 +513,15 @@ export function useBioTelemetry() {
         );
       }
     },
-    [esp32Host, esp32Port, stopPolling, applyServerSessionData]
+    [
+      esp32Host,
+      esp32Port,
+      rawEcgStream.length,
+      rawPpgStream.length,
+      stopPolling,
+      pollEsp32Direct,
+      applyServerSessionData,
+    ]
   );
 
   // Timebase-sliced ECG & PPG buffers (strictly from real collected data)
@@ -443,6 +702,50 @@ export function useBioTelemetry() {
     },
     [rawEcgStream, rawPpgStream, executeMlRequest]
   );
+
+  // Automatically send newly completed 187-sample ECG/PPG windows to the ML API
+  useEffect(() => {
+    if (!autoSendMl || isRunningMl) return;
+    const ecgWinCount = Math.floor(rawEcgStream.length / ML_WINDOW_SIZE);
+    const ppgWinCount = Math.floor(rawPpgStream.length / ML_WINDOW_SIZE);
+    const newEcg = ecgWinCount > lastAutoEcgWindowRef.current;
+    const newPpg = ppgWinCount > lastAutoPpgWindowRef.current;
+    if (!newEcg && !newPpg) return;
+
+    const latestBeat = newEcg
+      ? [
+          rawEcgStream
+            .slice((ecgWinCount - 1) * ML_WINDOW_SIZE, ecgWinCount * ML_WINDOW_SIZE)
+            .map((s) => s.ecg),
+        ]
+      : undefined;
+    const latestRed = newPpg
+      ? [
+          rawPpgStream
+            .slice((ppgWinCount - 1) * ML_WINDOW_SIZE, ppgWinCount * ML_WINDOW_SIZE)
+            .map((s) => s.red),
+        ]
+      : undefined;
+    const latestIr = newPpg
+      ? [
+          rawPpgStream
+            .slice((ppgWinCount - 1) * ML_WINDOW_SIZE, ppgWinCount * ML_WINDOW_SIZE)
+            .map((s) => s.ir),
+        ]
+      : undefined;
+
+    if (newEcg) lastAutoEcgWindowRef.current = ecgWinCount;
+    if (newPpg) lastAutoPpgWindowRef.current = ppgWinCount;
+
+    const mode: "ecg" | "ppg" | "both" =
+      newEcg && newPpg ? "both" : newEcg ? "ecg" : "ppg";
+    executeMlRequest({
+      mode,
+      beats: latestBeat,
+      red_channel: latestRed,
+      ir_channel: latestIr,
+    });
+  }, [autoSendMl, isRunningMl, rawEcgStream, rawPpgStream, executeMlRequest]);
 
   const runMlOnRecording = useCallback(
     async (mode: "ecg" | "ppg" | "both", recordingName?: string) => {
@@ -644,5 +947,7 @@ export function useBioTelemetry() {
     runMlOnRecording,
     uploadCsvAndRunMl,
     exportTelemetryCsv,
+    autoSendMl,
+    setAutoSendMl,
   };
 }

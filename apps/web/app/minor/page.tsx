@@ -114,6 +114,8 @@ export default function MinorDashboardPage() {
     runMlOnRecording,
     uploadCsvAndRunMl,
     exportTelemetryCsv,
+    autoSendMl,
+    setAutoSendMl,
   } = useBioTelemetry();
 
   useEffect(() => {
@@ -585,10 +587,21 @@ export default function MinorDashboardPage() {
               </div>
 
               {mlSourceMode === "live" && (
-                <p className="pt-0.5 text-xs text-muted-foreground">
-                  Live buffer: {rawEcgStream.length} ECG ({ecgWindowsReady}×187) ·{" "}
-                  {rawPpgStream.length} PPG ({ppgWindowsReady}×187)
-                </p>
+                <div className="space-y-1.5 pt-0.5">
+                  <p className="text-xs text-muted-foreground">
+                    Live buffer: {rawEcgStream.length} ECG ({ecgWindowsReady}×187) ·{" "}
+                    {rawPpgStream.length} PPG ({ppgWindowsReady}×187)
+                  </p>
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                    <input
+                      type="checkbox"
+                      checked={autoSendMl}
+                      onChange={(e) => setAutoSendMl(e.target.checked)}
+                      className="h-4 w-4 rounded border-slate-300 text-teal-600 focus:ring-teal-500"
+                    />
+                    <span>Auto-send to ML API every 187 samples</span>
+                  </label>
+                </div>
               )}
 
               {mlSourceMode === "recording" && (
