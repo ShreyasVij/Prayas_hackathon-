@@ -1,211 +1,269 @@
 "use client";
 
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import {
-  PatientProfile,
+  ESP32ConnectionStatus,
   PhysiologicalMetrics,
   PPGSample,
   ECGSample,
   TimebaseScale,
   FilterMode,
+  RecordingFileInfo,
+  ECGArrhythmiaResponse,
+  PPGHemoglobinResponse,
+  MLInferenceMeta,
 } from "./types";
 
-export const PATIENT_PROFILES: PatientProfile[] = [
-  {
-    id: "PT-8802",
-    name: "Johnathan Doe (Adult Male, 45y)",
-    age: 45,
-    gender: "Male",
-    baselineHr: 72,
-    baselineSpo2: 98.2,
-    baselineTemp: 36.5,
-    baselinetHb: 14.2,
-    conditionNotes: "Post-op vitals monitoring · Normal Sinus Rhythm",
-  },
-  {
-    id: "PT-8803",
-    name: "Eleanor Vance (Adult Female, 32y)",
-    age: 32,
-    gender: "Female",
-    baselineHr: 78,
-    baselineSpo2: 99.0,
-    baselineTemp: 36.7,
-    baselinetHb: 13.6,
-    conditionNotes: "Normative physiological screening · High signal clarity",
-  },
-  {
-    id: "PT-8804",
-    name: "Lucas Miller (Pediatric Male, 12y)",
-    age: 12,
-    gender: "Male",
-    baselineHr: 88,
-    baselineSpo2: 98.6,
-    baselineTemp: 36.8,
-    baselinetHb: 12.8,
-    conditionNotes: "Athletic youth protocol · Elevated baseline HR",
-  },
-  {
-    id: "PT-8801",
-    name: "Margaret Chen (Geriatric Female, 68y)",
-    age: 68,
-    gender: "Female",
-    baselineHr: 63,
-    baselineSpo2: 96.8,
-    baselineTemp: 36.3,
-    baselinetHb: 12.1,
-    conditionNotes: "Mild resting bradycardia · Compensated hemodynamic status",
-  },
-];
+export const DEFAULT_ML_BASE_URL =
+  "https://interspatial-florentina-nonsecludedly.ngrok-free.dev";
+export const ML_WINDOW_SIZE = 187;
 
-// Helper to generate a realistic static physiological signal trace of length 10.0 seconds
-function generateStaticWaveforms(hr: number) {
-  const period = 60 / hr; // e.g. 0.833 s for 72 BPM
-  const duration = 10.0; // 10 second buffer
-  const sampleRate = 30; // 30 Hz gives 300 clean points
-  const totalPoints = Math.round(duration * sampleRate);
-
-  const ppg: PPGSample[] = [];
-  const ecg: ECGSample[] = [];
-
-  for (let i = 0; i <= totalPoints; i++) {
-    const t = Number((i / sampleRate).toFixed(2));
-    const cyclePhase = (t % period) / period;
-
-    // ─── 1. ECG AD8232 Static Waveform ────────────────────
-    let ecgSignal = 0;
-
-    // P wave
-    const pPhase = (cyclePhase - 0.12) / 0.035;
-    ecgSignal += 0.18 * Math.exp(-0.5 * pPhase * pPhase);
-
-    // Q wave
-    const qPhase = (cyclePhase - 0.185) / 0.012;
-    ecgSignal -= 0.16 * Math.exp(-0.5 * qPhase * qPhase);
-
-    // R wave (sharp peak)
-    const rPhase = (cyclePhase - 0.205) / 0.015;
-    ecgSignal += 1.35 * Math.exp(-0.5 * rPhase * rPhase);
-
-    // S wave
-    const sPhase = (cyclePhase - 0.235) / 0.016;
-    ecgSignal -= 0.32 * Math.exp(-0.5 * sPhase * sPhase);
-
-    // T wave
-    const tPhase = (cyclePhase - 0.42) / 0.075;
-    ecgSignal += 0.35 * Math.exp(-0.5 * tPhase * tPhase);
-
-    // Raw mode noise & baseline drift
-    const hum = 0.07 * Math.sin(2 * Math.PI * 50 * t);
-    const drift = 0.12 * Math.sin(2 * Math.PI * 0.25 * t);
-    const ecgRaw = ecgSignal + hum + drift;
-
-    // ─── 2. PPG MAX30102 Static Waveform ──────────────────
-    const ppgPhase = ((t - 0.21 * (70 / hr)) % period) / period;
-    const normPpgPhase = ppgPhase < 0 ? ppgPhase + 1 : ppgPhase;
-
-    let ppgShape = 0;
-    if (normPpgPhase < 0.32) {
-      const sysPhase = (normPpgPhase - 0.18) / 0.07;
-      ppgShape = 0.95 * Math.exp(-0.5 * sysPhase * sysPhase);
-    } else if (normPpgPhase < 0.52) {
-      const notchPhase = (normPpgPhase - 0.35) / 0.035;
-      const diaPhase = (normPpgPhase - 0.44) / 0.055;
-      ppgShape =
-        0.38 * Math.exp(-0.5 * notchPhase * notchPhase) +
-        0.52 * Math.exp(-0.5 * diaPhase * diaPhase);
-    } else {
-      const decay = Math.exp(-(normPpgPhase - 0.52) * 5.2);
-      ppgShape = 0.35 * decay;
-    }
-
-    const ppgIr = ppgShape * 1.15;
-    const ppgRed = ppgShape * 0.92;
-
-    const optDrift = 0.15 * Math.sin(2 * Math.PI * 0.2 * t);
-    const ppgIrRaw = ppgIr + optDrift;
-    const ppgRedRaw = ppgRed + optDrift * 0.9;
-
-    const label = `${t.toFixed(1)}s`;
-
-    ppg.push({
-      time: t,
-      label,
-      red: Number(ppgRed.toFixed(3)),
-      ir: Number(ppgIr.toFixed(3)),
-      redRaw: Number(ppgRedRaw.toFixed(3)),
-      irRaw: Number(ppgIrRaw.toFixed(3)),
-    });
-
-    ecg.push({
-      time: t,
-      label,
-      ecg: Number(ecgSignal.toFixed(3)),
-      ecgRaw: Number(ecgRaw.toFixed(3)),
-    });
+function segmentInto187Windows(samples: number[]): number[][] {
+  if (samples.length < ML_WINDOW_SIZE) return [];
+  const windows: number[][] = [];
+  for (let i = 0; i + ML_WINDOW_SIZE <= samples.length; i += ML_WINDOW_SIZE) {
+    windows.push(samples.slice(i, i + ML_WINDOW_SIZE));
   }
-
-  return { ppg, ecg };
+  return windows;
 }
 
+const CLEAN_METRICS: PhysiologicalMetrics = {
+  heartRate: null,
+  spo2: null,
+  thb: null,
+  rrInterval: null,
+  samplingRateHz: null,
+};
+
 export function useBioTelemetry() {
-  const [selectedPatientId, setSelectedPatientId] = useState<string>("PT-8802");
   const [timebase, setTimebase] = useState<TimebaseScale>("5s");
-  const [filterMode, setFilterMode] = useState<FilterMode>("bandpass");
-  const [tempUnit, setTempUnit] = useState<"C" | "F">("C");
-  const [isSyncing, setIsSyncing] = useState<boolean>(false);
-  const [lastSyncTime, setLastSyncTime] = useState<string>("Static Capture");
+  const [filterMode, setFilterMode] = useState<FilterMode>("raw");
 
-  const patient =
-    PATIENT_PROFILES.find((p) => p.id === selectedPatientId) ??
-    PATIENT_PROFILES[0];
+  // ESP32 Wi-Fi Connection State (starts clean / Disconnected)
+  const [connectionStatus, setConnectionStatus] =
+    useState<ESP32ConnectionStatus>("Disconnected");
+  const [connectionError, setConnectionError] = useState<string | null>(null);
+  const [esp32Host, setEsp32Host] = useState<string>("");
+  const [esp32Port, setEsp32Port] = useState<number>(3333);
+  const [lastSyncTime, setLastSyncTime] = useState<string>("Not synced");
 
-  // Static Metrics State (sourced from ESP32 default capture)
-  const [metrics, setMetrics] = useState<PhysiologicalMetrics>({
-    heartRate: patient.baselineHr,
-    spo2: patient.baselineSpo2,
-    tempObject: patient.baselineTemp,
-    tempAmbient: 24.1,
-    thb: patient.baselinetHb,
-    thbCiLow: Number((patient.baselinetHb - 0.4).toFixed(1)),
-    thbCiHigh: Number((patient.baselinetHb + 0.4).toFixed(1)),
-    rrInterval: Math.round(60000 / patient.baselineHr),
-    pat: 210,
-    acDcRatioRed: 0.042,
-    acDcRatioIr: 0.051,
-    modulationRatio: 0.824,
-    snr: 28.4,
-    perfusionIndex: 4.8,
-    mlConfidence: 94.6,
-    rSquared: 0.92,
-    mae: 0.38,
-  });
+  // Strictly ECG (AD8232) and PPG (MAX30102/MAX30105) streams — no temperature
+  const [rawEcgStream, setRawEcgStream] = useState<ECGSample[]>([]);
+  const [rawPpgStream, setRawPpgStream] = useState<PPGSample[]>([]);
+  const [droppedSamples, setDroppedSamples] = useState<number>(0);
+  const [metrics, setMetrics] = useState<PhysiologicalMetrics>(CLEAN_METRICS);
 
-  // Static Sparkline History
-  const [hrHistory, setHrHistory] = useState<number[]>([
-    71, 72, 72, 73, 72, 72, 71, 73, 72, 72, 73, 72, 72,
-  ]);
+  // ML Inference & Recordings State
+  const [recordings, setRecordings] = useState<RecordingFileInfo[]>([]);
+  const [selectedRecording, setSelectedRecording] = useState<string>("");
+  const [mlBaseUrl, setMlBaseUrl] = useState<string>(DEFAULT_ML_BASE_URL);
+  const [isRunningMl, setIsRunningMl] = useState<boolean>(false);
+  const [ecgMlResult, setEcgMlResult] = useState<ECGArrhythmiaResponse | null>(
+    null
+  );
+  const [ppgMlResult, setPpgMlResult] = useState<PPGHemoglobinResponse | null>(
+    null
+  );
+  const [ecgMlError, setEcgMlError] = useState<string | null>(null);
+  const [ppgMlError, setPpgMlError] = useState<string | null>(null);
+  const [mlMeta, setMlMeta] = useState<MLInferenceMeta | null>(null);
 
-  // Synchronize when patient is selected
+  const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const stopPolling = useCallback(() => {
+    if (pollTimerRef.current) {
+      clearInterval(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+  }, []);
+
   useEffect(() => {
-    setMetrics((prev) => ({
-      ...prev,
-      heartRate: patient.baselineHr,
-      spo2: patient.baselineSpo2,
-      tempObject: patient.baselineTemp,
-      thb: patient.baselinetHb,
-      thbCiLow: Number((patient.baselinetHb - 0.4).toFixed(1)),
-      thbCiHigh: Number((patient.baselinetHb + 0.4).toFixed(1)),
-      rrInterval: Math.round(60000 / patient.baselineHr),
-    }));
-  }, [patient]);
+    return () => stopPolling();
+  }, [stopPolling]);
 
-  // Generate static waveforms based on the current static HR
-  const staticBuffers = useMemo(() => {
-    return generateStaticWaveforms(metrics.heartRate);
-  }, [metrics.heartRate]);
+  const applyPpgPredictionToMetrics = useCallback(
+    (ppgRes: PPGHemoglobinResponse | null) => {
+      if (
+        !ppgRes ||
+        !Array.isArray(ppgRes.predictions) ||
+        ppgRes.predictions.length === 0
+      ) {
+        return;
+      }
+      const vals = ppgRes.predictions
+        .map((p) => Number(p.hemoglobin_g_dL))
+        .filter((v) => Number.isFinite(v));
+      if (vals.length === 0) return;
+      const avgHb = Number(
+        (vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(2)
+      );
+      setMetrics((prev) => ({
+        ...prev,
+        thb: avgHb,
+      }));
+    },
+    []
+  );
 
-  // Sliced buffers based on timebase scale (1s, 5s, 10s)
-  const windowLength = useMemo(() => {
+  const applyServerSessionData = useCallback(
+    (data: Record<string, unknown>) => {
+      if (Array.isArray(data.ecgSamples)) {
+        setRawEcgStream(data.ecgSamples as ECGSample[]);
+      }
+      if (Array.isArray(data.ppgSamples)) {
+        setRawPpgStream(data.ppgSamples as PPGSample[]);
+      }
+      if (typeof data.droppedSamples === "number") {
+        setDroppedSamples(data.droppedSamples);
+      }
+      const m = data.metrics as Record<string, unknown> | undefined;
+      if (m) {
+        setMetrics({
+          heartRate: typeof m.heartRate === "number" ? m.heartRate : null,
+          spo2: typeof m.spo2 === "number" ? m.spo2 : null,
+          thb: typeof m.thb === "number" ? m.thb : null,
+          rrInterval: typeof m.rrInterval === "number" ? m.rrInterval : null,
+          samplingRateHz:
+            typeof data.samplingRateHz === "number"
+              ? data.samplingRateHz
+              : null,
+        });
+      }
+      const ml = data.mlPredictions as Record<string, unknown> | undefined;
+      if (ml) {
+        if (ml.ecgPrediction) {
+          setEcgMlResult(ml.ecgPrediction as ECGArrhythmiaResponse);
+        }
+        if (ml.ppgPrediction) {
+          const ppgPred = ml.ppgPrediction as PPGHemoglobinResponse;
+          setPpgMlResult(ppgPred);
+          applyPpgPredictionToMetrics(ppgPred);
+        }
+      }
+    },
+    [applyPpgPredictionToMetrics]
+  );
+
+  // Clear all homepage data & start a clean monitoring session
+  const resetSession = useCallback(async () => {
+    stopPolling();
+    setConnectionStatus("Disconnected");
+    setConnectionError(null);
+    setLastSyncTime("Not synced");
+    setRawEcgStream([]);
+    setRawPpgStream([]);
+    setDroppedSamples(0);
+    setMetrics(CLEAN_METRICS);
+    setEcgMlResult(null);
+    setPpgMlResult(null);
+    setEcgMlError(null);
+    setPpgMlError(null);
+    setMlMeta(null);
+
+    try {
+      await fetch("/api/esp32", { method: "DELETE" });
+    } catch {
+      // Local state already cleared
+    }
+  }, [stopPolling]);
+
+  // Clear server session on initial mount so every new session starts clean
+  useEffect(() => {
+    resetSession();
+  }, [resetSession]);
+
+  const disconnectEsp32 = useCallback(() => {
+    stopPolling();
+    setConnectionStatus("Disconnected");
+    setConnectionError(null);
+  }, [stopPolling]);
+
+  // Real ESP32 Wi-Fi Sync: never simulates success
+  const syncWithEsp32 = useCallback(
+    async (hostOverride?: string, portOverride?: number) => {
+      stopPolling();
+      const targetHost = (hostOverride ?? esp32Host).trim();
+      const targetPort = portOverride ?? esp32Port;
+
+      setConnectionStatus("Connecting");
+      setConnectionError(null);
+
+      try {
+        const res = await fetch("/api/esp32/sync", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            host: targetHost || undefined,
+            port: targetPort,
+          }),
+        });
+
+        const json = await res.json();
+        const status: ESP32ConnectionStatus =
+          json.status || (res.ok ? "Connected" : "Connection Failed");
+        setConnectionStatus(status);
+
+        if (json.data) {
+          applyServerSessionData(json.data);
+        }
+
+        if (!res.ok || status === "Connection Failed") {
+          setConnectionError(
+            json.error || "Unable to reach ESP32 on local Wi-Fi."
+          );
+          return;
+        }
+
+        setLastSyncTime(new Date().toLocaleTimeString());
+
+        // Start continuous Wi-Fi packet polling while connected
+        pollTimerRef.current = setInterval(async () => {
+          try {
+            const pollRes = targetHost
+              ? await fetch("/api/esp32/sync", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    host: targetHost,
+                    port: targetPort,
+                    timeoutMs: 1200,
+                  }),
+                })
+              : await fetch("/api/esp32");
+
+            const pollJson = await pollRes.json();
+            if (!pollRes.ok) {
+              setConnectionStatus("Connection Failed");
+              setConnectionError(
+                pollJson.error || "Lost Wi-Fi connection to ESP32."
+              );
+              stopPolling();
+              return;
+            }
+            if (pollJson.data) {
+              applyServerSessionData(pollJson.data);
+              const nextSt = pollJson.data.status as ESP32ConnectionStatus;
+              if (nextSt) setConnectionStatus(nextSt);
+              setLastSyncTime(new Date().toLocaleTimeString());
+            }
+          } catch {
+            setConnectionStatus("Connection Failed");
+            setConnectionError("Network error polling ESP32 stream.");
+            stopPolling();
+          }
+        }, 1200);
+      } catch (err: unknown) {
+        setConnectionStatus("Connection Failed");
+        setConnectionError(
+          err instanceof Error ? err.message : "ESP32 Wi-Fi sync failed."
+        );
+      }
+    },
+    [esp32Host, esp32Port, stopPolling, applyServerSessionData]
+  );
+
+  // Timebase-sliced ECG & PPG buffers (strictly from real collected data)
+  const windowLengthSec = useMemo(() => {
     switch (timebase) {
       case "1s":
         return 1.0;
@@ -218,109 +276,256 @@ export function useBioTelemetry() {
     }
   }, [timebase]);
 
-  const ppgBuffer = useMemo(() => {
-    return staticBuffers.ppg.filter((s) => s.time <= windowLength);
-  }, [staticBuffers.ppg, windowLength]);
-
   const ecgBuffer = useMemo(() => {
-    return staticBuffers.ecg.filter((s) => s.time <= windowLength);
-  }, [staticBuffers.ecg, windowLength]);
+    if (rawEcgStream.length === 0) return [];
+    const latestTime = rawEcgStream[rawEcgStream.length - 1].time;
+    const minTime = Math.max(0, latestTime - windowLengthSec);
+    return rawEcgStream.filter((s) => s.time >= minTime);
+  }, [rawEcgStream, windowLengthSec]);
 
-  // Fetch or sync values from ESP32 API endpoint
-  const fetchEsp32Data = useCallback(async () => {
-    setIsSyncing(true);
+  const ppgBuffer = useMemo(() => {
+    if (rawPpgStream.length === 0) return [];
+    const latestTime = rawPpgStream[rawPpgStream.length - 1].time;
+    const minTime = Math.max(0, latestTime - windowLengthSec);
+    return rawPpgStream.filter((s) => s.time >= minTime);
+  }, [rawPpgStream, windowLengthSec]);
+
+  // Recordings list (from Wi-Fi collector recordings/)
+  const refreshRecordings = useCallback(async () => {
     try {
-      const res = await fetch("/api/esp32");
-      if (res.ok) {
-        const json = await res.json();
-        if (json.data && json.data.metrics) {
-          const m = json.data.metrics;
-          setMetrics((prev) => ({
-            ...prev,
-            heartRate: m.heartRate ?? prev.heartRate,
-            spo2: m.spo2 ?? prev.spo2,
-            tempObject: m.tempObject ?? prev.tempObject,
-            tempAmbient: m.tempAmbient ?? prev.tempAmbient,
-            thb: m.thb ?? prev.thb,
-            thbCiLow: Number(((m.thb ?? prev.thb) - 0.4).toFixed(1)),
-            thbCiHigh: Number(((m.thb ?? prev.thb) + 0.4).toFixed(1)),
-            rrInterval: m.rrInterval ?? Math.round(60000 / (m.heartRate ?? prev.heartRate)),
-            pat: m.pat ?? prev.pat,
-          }));
-          setLastSyncTime(new Date().toLocaleTimeString());
+      const res = await fetch("/api/minor/ml");
+      if (!res.ok) return;
+      const json = await res.json();
+      if (json.success && Array.isArray(json.recordings)) {
+        setRecordings(json.recordings);
+        if (json.recordings.length > 0) {
+          setSelectedRecording((prev) => prev || json.recordings[0].name);
         }
       }
     } catch {
-      // Keep static values intact on network failure
-    } finally {
-      setIsSyncing(false);
+      // Ignore
     }
   }, []);
 
-  // Update ESP32 metrics directly (for manual test or local ESP32 push)
-  const applyEsp32Metrics = useCallback(
-    (newValues: Partial<PhysiologicalMetrics>) => {
-      setMetrics((prev) => {
-        const next = { ...prev, ...newValues };
-        if (newValues.heartRate) {
-          next.rrInterval = Math.round(60000 / newValues.heartRate);
+  useEffect(() => {
+    refreshRecordings();
+  }, [refreshRecordings]);
+
+  // Existing ML processing pipeline (POST /api/minor/ml -> /predict_ecg & /predict_hemoglobin)
+  const executeMlRequest = useCallback(
+    async (payload: Record<string, unknown>) => {
+      setIsRunningMl(true);
+      const mode = String(payload.mode || "both");
+      if (mode === "ecg" || mode === "both") setEcgMlError(null);
+      if (mode === "ppg" || mode === "both") setPpgMlError(null);
+
+      try {
+        const res = await fetch("/api/minor/ml", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ...payload,
+            baseUrl: mlBaseUrl,
+          }),
+        });
+        const json = await res.json();
+        if (json.ecgResult) setEcgMlResult(json.ecgResult);
+        if (json.ppgResult) {
+          setPpgMlResult(json.ppgResult);
+          applyPpgPredictionToMetrics(json.ppgResult);
         }
-        if (newValues.thb) {
-          next.thbCiLow = Number((newValues.thb - 0.4).toFixed(1));
-          next.thbCiHigh = Number((newValues.thb + 0.4).toFixed(1));
+        if (json.ecgError) setEcgMlError(json.ecgError);
+        if (json.ppgError) setPpgMlError(json.ppgError);
+        if (json.meta) setMlMeta(json.meta);
+        if (!res.ok && json.error) {
+          if (mode === "ecg" || mode === "both") setEcgMlError(json.error);
+          if (mode === "ppg" || mode === "both") setPpgMlError(json.error);
         }
-        return next;
-      });
-      setLastSyncTime(new Date().toLocaleTimeString());
+      } catch (err: unknown) {
+        const msg =
+          err instanceof Error ? err.message : "Failed to contact /api/minor/ml";
+        if (mode === "ecg" || mode === "both") setEcgMlError(msg);
+        if (mode === "ppg" || mode === "both") setPpgMlError(msg);
+      } finally {
+        setIsRunningMl(false);
+      }
     },
-    []
+    [mlBaseUrl, applyPpgPredictionToMetrics]
   );
 
-  // CSV Export for the static session
+  // Feed live collected ESP32 ECG/PPG streams into the existing ML pipeline
+  const runMlOnLiveStream = useCallback(
+    async (mode: "ecg" | "ppg" | "both") => {
+      const ecgVals = rawEcgStream.map((s) => s.ecg);
+      const redVals = rawPpgStream.map((s) => s.red);
+      const irVals = rawPpgStream.map((s) => s.ir);
+
+      const beats = segmentInto187Windows(ecgVals);
+      const redWindows = segmentInto187Windows(redVals);
+      const irWindows = segmentInto187Windows(irVals);
+      const pairCount = Math.min(redWindows.length, irWindows.length);
+
+      await executeMlRequest({
+        mode,
+        beats: beats.length > 0 ? beats : undefined,
+        red_channel:
+          pairCount > 0 ? redWindows.slice(0, pairCount) : undefined,
+        ir_channel: pairCount > 0 ? irWindows.slice(0, pairCount) : undefined,
+      });
+    },
+    [rawEcgStream, rawPpgStream, executeMlRequest]
+  );
+
+  const runMlOnRecording = useCallback(
+    async (mode: "ecg" | "ppg" | "both", recordingName?: string) => {
+      const targetFile = recordingName || selectedRecording;
+      if (!targetFile) {
+        setEcgMlError("No Wi-Fi collector CSV recording selected.");
+        return;
+      }
+      await executeMlRequest({ mode, recordingFile: targetFile });
+    },
+    [selectedRecording, executeMlRequest]
+  );
+
+  const uploadCsvAndRunMl = useCallback(
+    async (file: File, mode: "ecg" | "ppg" | "both") => {
+      const text = await file.text();
+      const lines = text
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+      if (lines.length < 2) {
+        setEcgMlError("Uploaded CSV does not contain enough rows.");
+        return;
+      }
+      const headers = lines[0].split(",").map((h) => h.trim());
+      const findIdx = (candidates: string[]) =>
+        candidates.map((c) => headers.indexOf(c)).find((idx) => idx !== -1) ?? -1;
+
+      const ecgIdx = findIdx([
+        "Raw ADC Value",
+        "raw_adc_value",
+        "raw_adc",
+        "ecg_raw_mv",
+        "ecg_filtered_mv",
+        "ecg",
+      ]);
+      const redIdx = findIdx([
+        "red_channel",
+        "red",
+        "Red",
+        "ppg_red_raw",
+        "ppg_red_filtered",
+      ]);
+      const irIdx = findIdx([
+        "ir_channel",
+        "ir",
+        "IR",
+        "ppg_ir_raw",
+        "ppg_ir_filtered",
+      ]);
+
+      const ecgSamples: number[] = [];
+      const redSamples: number[] = [];
+      const irSamples: number[] = [];
+
+      for (let i = 1; i < lines.length; i++) {
+        const cols = lines[i].split(",");
+        if (ecgIdx !== -1 && cols[ecgIdx] !== undefined) {
+          const v = Number(cols[ecgIdx].trim());
+          if (Number.isFinite(v)) ecgSamples.push(v);
+        }
+        if (redIdx !== -1 && irIdx !== -1 && cols[redIdx] && cols[irIdx]) {
+          const r = Number(cols[redIdx].trim());
+          const ir = Number(cols[irIdx].trim());
+          if (Number.isFinite(r) && Number.isFinite(ir)) {
+            redSamples.push(r);
+            irSamples.push(ir);
+          }
+        }
+      }
+
+      // Also reflect uploaded ECG/PPG into the active streams
+      const nowIso = new Date().toISOString();
+      if (ecgSamples.length > 0) {
+        setRawEcgStream(
+          ecgSamples.slice(0, 600).map((val, idx) => {
+            const t = Number((idx / 30).toFixed(2));
+            return {
+              sampleNumber: idx + 1,
+              timestamp: nowIso,
+              time: t,
+              label: `${t.toFixed(1)}s`,
+              ecg: val,
+            };
+          })
+        );
+      }
+      if (redSamples.length > 0 && irSamples.length > 0) {
+        const count = Math.min(redSamples.length, irSamples.length, 600);
+        setRawPpgStream(
+          Array.from({ length: count }, (_, idx) => {
+            const t = Number((idx / 30).toFixed(2));
+            return {
+              sampleNumber: idx + 1,
+              timestamp: nowIso,
+              time: t,
+              label: `${t.toFixed(1)}s`,
+              red: redSamples[idx],
+              ir: irSamples[idx],
+            };
+          })
+        );
+      }
+
+      const beats = segmentInto187Windows(ecgSamples);
+      const redWindows = segmentInto187Windows(redSamples);
+      const irWindows = segmentInto187Windows(irSamples);
+      const pairCount = Math.min(redWindows.length, irWindows.length);
+
+      await executeMlRequest({
+        mode,
+        beats: beats.length > 0 ? beats : undefined,
+        red_channel:
+          pairCount > 0 ? redWindows.slice(0, pairCount) : undefined,
+        ir_channel: pairCount > 0 ? irWindows.slice(0, pairCount) : undefined,
+      });
+    },
+    [executeMlRequest]
+  );
+
+  // CSV Export strictly for ECG & PPG (no temperature)
   const exportTelemetryCsv = useCallback(() => {
+    if (rawEcgStream.length === 0 && rawPpgStream.length === 0) return;
     const timestampStr = new Date().toISOString().replace(/[:.]/g, "-");
-    const filename = `esp32_static_telemetry_${patient.id}_${timestampStr}.csv`;
+    const filename = `esp32_ecg_ppg_session_${timestampStr}.csv`;
 
     const headers = [
+      "sample_number",
+      "timestamp",
       "time_seconds",
-      "patient_id",
-      "ecg_filtered_mv",
-      "ecg_raw_mv",
-      "ppg_red_filtered",
-      "ppg_ir_filtered",
+      "ecg_raw",
       "ppg_red_raw",
       "ppg_ir_raw",
-      "heart_rate_bpm",
-      "spo2_percent",
-      "temp_object_c",
-      "temp_ambient_c",
-      "thb_estimated_g_dl",
-      "rr_interval_ms",
-      "pat_ms",
-      "snr_db",
     ];
 
-    const rows = ecgBuffer.map((ecg, i) => {
-      const ppg = ppgBuffer[i] || { red: 0, ir: 0, redRaw: 0, irRaw: 0 };
-      return [
-        ecg.time,
-        patient.id,
-        ecg.ecg,
-        ecg.ecgRaw,
-        ppg.red,
-        ppg.ir,
-        ppg.redRaw,
-        ppg.irRaw,
-        metrics.heartRate,
-        metrics.spo2,
-        metrics.tempObject,
-        metrics.tempAmbient,
-        metrics.thb,
-        metrics.rrInterval,
-        metrics.pat,
-        metrics.snr,
-      ].join(",");
-    });
+    const maxLen = Math.max(rawEcgStream.length, rawPpgStream.length);
+    const rows: string[] = [];
+    for (let i = 0; i < maxLen; i++) {
+      const e = rawEcgStream[i];
+      const p = rawPpgStream[i];
+      rows.push(
+        [
+          e?.sampleNumber ?? p?.sampleNumber ?? i + 1,
+          e?.timestamp ?? p?.timestamp ?? "",
+          e?.time ?? p?.time ?? 0,
+          e?.ecg ?? "",
+          p?.red ?? "",
+          p?.ir ?? "",
+        ].join(",")
+      );
+    }
 
     const csvContent = [headers.join(","), ...rows].join("\n");
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
@@ -332,27 +537,44 @@ export function useBioTelemetry() {
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
-  }, [ecgBuffer, ppgBuffer, metrics, patient.id]);
+  }, [rawEcgStream, rawPpgStream]);
 
   return {
-    patient,
-    selectedPatientId,
-    setSelectedPatientId,
-    patientProfiles: PATIENT_PROFILES,
     timebase,
     setTimebase,
     filterMode,
     setFilterMode,
-    tempUnit,
-    setTempUnit,
-    metrics,
-    hrHistory,
-    ppgBuffer,
-    ecgBuffer,
-    isSyncing,
+    connectionStatus,
+    connectionError,
+    esp32Host,
+    setEsp32Host,
+    esp32Port,
+    setEsp32Port,
     lastSyncTime,
-    fetchEsp32Data,
-    applyEsp32Metrics,
+    syncWithEsp32,
+    disconnectEsp32,
+    resetSession,
+    metrics,
+    rawEcgStream,
+    rawPpgStream,
+    ecgBuffer,
+    ppgBuffer,
+    droppedSamples,
+    recordings,
+    selectedRecording,
+    setSelectedRecording,
+    mlBaseUrl,
+    setMlBaseUrl,
+    isRunningMl,
+    ecgMlResult,
+    ppgMlResult,
+    ecgMlError,
+    ppgMlError,
+    mlMeta,
+    refreshRecordings,
+    runMlOnLiveStream,
+    runMlOnRecording,
+    uploadCsvAndRunMl,
     exportTelemetryCsv,
   };
 }

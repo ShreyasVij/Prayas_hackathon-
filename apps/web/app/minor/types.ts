@@ -1,51 +1,77 @@
+export type ESP32ConnectionStatus =
+  | "Disconnected"
+  | "Connecting"
+  | "Connected"
+  | "Receiving Data"
+  | "Connection Failed";
+
 export interface PPGSample {
-  time: number; // relative second, e.g. 1.24s
+  time: number; // relative second
+  timestamp: string; // ISO timestamp
+  sampleNumber: number;
   label: string; // display label e.g. "1.2s"
   red: number; // Red channel photoplethysmogram
   ir: number; // Infrared channel photoplethysmogram
-  redRaw: number;
-  irRaw: number;
 }
 
 export interface ECGSample {
   time: number;
+  timestamp: string;
+  sampleNumber: number;
   label: string;
-  ecg: number; // Filtered ECG mV
-  ecgRaw: number; // Raw ECG mV with noise/drift
+  ecg: number; // Raw or filtered ECG reading
 }
 
 export interface PhysiologicalMetrics {
-  heartRate: number; // BPM
-  spo2: number; // %
-  tempObject: number; // °C
-  tempAmbient: number; // °C
-  thb: number; // g/dL
-  thbCiLow: number;
-  thbCiHigh: number;
-  rrInterval: number; // ms
-  pat: number; // Pulse Arrival Time (ms)
-  acDcRatioRed: number;
-  acDcRatioIr: number;
-  modulationRatio: number;
-  snr: number; // dB
-  perfusionIndex: number; // %
-  mlConfidence: number; // %
-  rSquared: number;
-  mae: number;
-}
-
-export interface PatientProfile {
-  id: string;
-  name: string;
-  age: number;
-  gender: string;
-  baselineHr: number;
-  baselineSpo2: number;
-  baselineTemp: number;
-  baselinetHb: number;
-  conditionNotes: string;
+  heartRate: number | null; // BPM
+  spo2: number | null; // %
+  thb: number | null; // g/dL (from PPG ML API)
+  rrInterval: number | null; // ms
+  samplingRateHz: number | null;
 }
 
 export type TimebaseScale = "1s" | "5s" | "10s";
 export type FilterMode = "bandpass" | "raw";
-export type DataSource = "esp32_live" | "simulated";
+
+export interface RecordingFileInfo {
+  name: string;
+  sizeBytes: number;
+  modifiedAt: string;
+  sampleCount: number;
+  windowCount: number;
+  hasEcg: boolean;
+  hasPpg: boolean;
+}
+
+export interface PPGHemoglobinPredictionItem {
+  hemoglobin_g_dL: number;
+  unit?: string;
+  [key: string]: unknown;
+}
+
+export interface PPGHemoglobinResponse {
+  status?: string;
+  total_samples?: number;
+  predictions?: PPGHemoglobinPredictionItem[];
+  [key: string]: unknown;
+}
+
+export interface ECGArrhythmiaResponse {
+  status?: string;
+  total_beats?: number;
+  predictions?: Array<string | number | Record<string, unknown>>;
+  prediction?: string | number;
+  label?: string;
+  class_name?: string;
+  confidence?: number;
+  probabilities?: Record<string, number>;
+  [key: string]: unknown;
+}
+
+export interface MLInferenceMeta {
+  source: string;
+  ecgSamples?: number;
+  ecgWindowsSent?: number;
+  ppgSamples?: number;
+  ppgWindowsSent?: number;
+}
