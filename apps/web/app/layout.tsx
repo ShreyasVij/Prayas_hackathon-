@@ -10,17 +10,26 @@ export const metadata = {
   description: 'Web app',
 };
 
+export const viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+};
+
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-
   let role: 'patient' | 'doctor' | 'admin' = 'patient';
-  let userName = user?.email || undefined;
+  let userName: string | undefined = undefined;
 
-  if (user) {
-    const { data: profile } = await supabase.from('profiles').select('role').eq('id', user.id).single();
-    if (profile?.role) {
-      role = profile.role as any;
+  if (process.env.CAPACITOR_EXPORT !== 'true') {
+    const supabase = await createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    userName = user?.email || undefined;
+
+    if (user) {
+      const { data: profile } = await supabase.from('profiles').select('role').eq('id', user.id).single();
+      if (profile?.role) {
+        role = profile.role as any;
+      }
     }
   }
   

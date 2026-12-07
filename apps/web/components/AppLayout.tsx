@@ -15,6 +15,23 @@ export function AppLayout({ children, role = "patient", userName }: AppLayoutPro
   const pathname = usePathname();
   const isAuth = pathname?.startsWith("/auth");
   const isDoctor = pathname?.startsWith("/doctor");
+  const isMinor = pathname?.startsWith("/minor") || pathname === "/";
+
+  if (isMinor && process.env.NEXT_PUBLIC_CAPACITOR === "true") {
+    return (
+      <div
+        className="min-h-screen bg-background flex flex-col overflow-x-hidden"
+        style={{
+          paddingTop: "env(safe-area-inset-top)",
+          paddingBottom: "env(safe-area-inset-bottom)",
+          paddingLeft: "env(safe-area-inset-left)",
+          paddingRight: "env(safe-area-inset-right)",
+        }}
+      >
+        <main className="flex-1 w-full min-w-0">{children}</main>
+      </div>
+    );
+  }
 
   if (isAuth) {
     return (

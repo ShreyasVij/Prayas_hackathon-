@@ -17,6 +17,9 @@ import {
 export const DEFAULT_ML_BASE_URL =
   "https://interspatial-florentina-nonsecludedly.ngrok-free.dev";
 export const ML_WINDOW_SIZE = 187;
+export const API_BASE_URL = (
+  process.env.NEXT_PUBLIC_API_BASE_URL || ""
+).replace(/\/+$/, "");
 
 function segmentInto187Windows(samples: number[]): number[][] {
   if (samples.length < ML_WINDOW_SIZE) return [];
@@ -161,7 +164,7 @@ export function useBioTelemetry() {
     setMlMeta(null);
 
     try {
-      await fetch("/api/esp32", { method: "DELETE" });
+      await fetch(`${API_BASE_URL}/api/esp32`, { method: "DELETE" });
     } catch {
       // Local state already cleared
     }
@@ -320,7 +323,7 @@ export function useBioTelemetry() {
       if (mode === "ppg" || mode === "both") setPpgMlError(null);
 
       try {
-        const res = await fetch("/api/minor/ml", {
+        const res = await fetch(`${API_BASE_URL}/api/minor/ml`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -328,6 +331,11 @@ export function useBioTelemetry() {
             baseUrl: mlBaseUrl,
           }),
         });
+
+        if (res.status === 404) {
+          throw new Error("API_ROUTE_UNAVAILABLE");
+        }
+
         const json = await res.json();
         if (json.ecgResult) setEcgMlResult(json.ecgResult);
         if (json.ppgResult) {
@@ -342,10 +350,70 @@ export function useBioTelemetry() {
           if (mode === "ppg" || mode === "both") setPpgMlError(json.error);
         }
       } catch (err: unknown) {
-        const msg =
-          err instanceof Error ? err.message : "Failed to contact /api/minor/ml";
-        if (mode === "ecg" || mode === "both") setEcgMlError(msg);
-        if (mode === "ppg" || mode === "both") setPpgMlError(msg);
+        // Standalone APK fallback: call Ngrok ML endpoints directly if /api/minor/ml is not hosted
+        const base = mlBaseUrl.replace(/\/+$/, "");
+        const directHeaders = {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          "ngrok-skip-browser-warning": "true",
+        };
+        const beats = payload.beats as number[][] | undefined;
+        const redChannel = payload.red_channel as number[][] | undefined;
+        const irChannel = payload.ir_channel as number[][] | undefined;
+
+        if ((mode === "ecg" || mode === "both") && beats && beats.length > 0) {
+          try {
+            const r = await fetch(`${base}/predict_ecg`, {
+              method: "POST",
+              headers: directHeaders,
+              body: JSON.stringify({ beats }),
+            });
+            const data = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(data.detail || `HTTP ${r.status}`);
+            setEcgMlResult(data);
+          } catch (e: unknown) {
+            setEcgMlError(e instanceof Error ? e.message : "ECG ML request failed");
+          }
+        } else if (mode === "ecg" || mode === "both") {
+          setEcgMlError(
+            err instanceof Error && err.message !== "API_ROUTE_UNAVAILABLE"
+              ? err.message
+              : "No 187-sample ECG windows available."
+          );
+        }
+
+        if (
+          (mode === "ppg" || mode === "both") &&
+          redChannel &&
+          irChannel &&
+          redChannel.length > 0 &&
+          irChannel.length > 0
+        ) {
+          try {
+            const r = await fetch(`${base}/predict_hemoglobin`, {
+              method: "POST",
+              headers: directHeaders,
+              body: JSON.stringify({
+                red_channel: redChannel,
+                ir_channel: irChannel,
+              }),
+            });
+            const data = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(data.detail || `HTTP ${r.status}`);
+            setPpgMlResult(data);
+            applyPpgPredictionToMetrics(data);
+          } catch (e: unknown) {
+            setPpgMlError(e instanceof Error ? e.message : "PPG ML request failed");
+          }
+        } else if (mode === "ppg" || mode === "both") {
+          setPpgMlError("No paired 187-sample Red/IR PPG windows available.");
+        }
+
+        setMlMeta({
+          source: "direct_ml_api",
+          ecgWindowsSent: beats?.length ?? 0,
+          ppgWindowsSent: redChannel?.length ?? 0,
+        });
       } finally {
         setIsRunningMl(false);
       }

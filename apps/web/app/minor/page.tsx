@@ -190,90 +190,89 @@ export default function MinorDashboardPage() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+    <div className="mx-auto w-full max-w-7xl min-w-0 space-y-4 px-3 py-3 sm:space-y-6 sm:px-6 sm:py-6 lg:px-8">
       {/* ──────────────────────────────────────────────────────────────────────────
           1. HEADER & ESP32 WI-FI SYNCHRONISATION BAR
          ────────────────────────────────────────────────────────────────────────── */}
-      <div className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-border dark:bg-card">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-xl font-bold tracking-tight text-zinc-900 dark:text-foreground sm:text-2xl">
-                ESP32 ECG &amp; PPG Telemetry Monitor
+      <div className="flex flex-col gap-3.5 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-border dark:bg-card sm:gap-4 sm:p-5">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-start">
+              <h1 className="text-lg font-bold tracking-tight text-zinc-900 dark:text-foreground sm:text-2xl">
+                Medora · ECG &amp; PPG
               </h1>
               <span
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${statusStyle.pill}`}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold sm:px-3 sm:text-xs ${statusStyle.pill}`}
               >
                 <span className={`h-2 w-2 rounded-full ${statusStyle.dot}`} />
                 {connectionStatus}
               </span>
             </div>
-            <p className="mt-1 text-xs text-muted-foreground">
-              AD8232 ECG &amp; MAX30102/MAX30105 PPG (Red + IR) · Real-Time Wi-Fi Acquisition &amp; 187-Sample ML Pipeline
+            <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground sm:text-xs">
+              AD8232 ECG &amp; MAX30102/105 PPG (Red + IR) · Wi-Fi &amp; 187-Sample ML
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
             <Button
               type="button"
               variant="outline"
-              size="sm"
               onClick={resetSession}
-              className="h-9 gap-1.5 text-xs"
+              className="min-h-[44px] gap-1.5 px-3 text-xs font-semibold sm:min-h-[38px]"
             >
-              <RotateCcw className="h-3.5 w-3.5" />
-              <span>Clear / New Session</span>
+              <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">New Session</span>
             </Button>
 
             <Button
               type="button"
               variant="outline"
-              size="sm"
               onClick={exportTelemetryCsv}
               disabled={rawEcgStream.length === 0 && rawPpgStream.length === 0}
-              className="h-9 gap-1.5 text-xs"
+              className="min-h-[44px] gap-1.5 px-3 text-xs font-semibold sm:min-h-[38px]"
             >
-              <Download className="h-3.5 w-3.5" />
-              <span>Export ECG/PPG CSV</span>
+              <Download className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">Export CSV</span>
             </Button>
           </div>
         </div>
 
         {/* Prominent Sync with ESP32 Wi-Fi Controls */}
-        <div className="flex flex-col gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3.5 dark:border-border dark:bg-muted/20 lg:flex-row lg:items-center">
-          <div className="flex flex-1 flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="flex-1">
+        <div className="flex flex-col gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3 dark:border-border dark:bg-muted/20 sm:p-3.5 lg:flex-row lg:items-end">
+          <div className="grid flex-1 grid-cols-1 gap-2.5 sm:grid-cols-4">
+            <div className="min-w-0 sm:col-span-3">
               <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                ESP32 Wi-Fi IP / Endpoint (Optional for mDNS / Push)
+                ESP32 Wi-Fi IP / Endpoint
               </label>
               <input
                 type="text"
                 value={esp32Host}
                 onChange={(e) => setEsp32Host(e.target.value)}
                 placeholder="e.g. 192.168.1.45 or http://192.168.1.45/data"
-                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-mono text-zinc-900 focus:border-teal-500 focus:outline-none dark:border-border dark:bg-background dark:text-foreground"
+                className="min-h-[44px] w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-mono text-zinc-900 focus:border-teal-500 focus:outline-none dark:border-border dark:bg-background dark:text-foreground sm:min-h-[38px] sm:text-xs"
               />
             </div>
 
-            <div className="w-full sm:w-28">
+            <div className="min-w-0 sm:col-span-1">
               <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                 TCP Port
               </label>
               <input
                 type="number"
+                inputMode="numeric"
                 value={esp32Port}
                 onChange={(e) => setEsp32Port(Number(e.target.value) || 3333)}
-                className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-mono text-zinc-900 focus:border-teal-500 focus:outline-none dark:border-border dark:bg-background dark:text-foreground"
+                className="min-h-[44px] w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-mono text-zinc-900 focus:border-teal-500 focus:outline-none dark:border-border dark:bg-background dark:text-foreground sm:min-h-[38px] sm:text-xs"
               />
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 pt-1 lg:pt-4">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <Button
               type="button"
               onClick={() => syncWithEsp32()}
               disabled={connectionStatus === "Connecting"}
-              className="h-9 gap-2 bg-teal-600 px-4 text-xs font-semibold text-white hover:bg-teal-700"
+              className="min-h-[46px] w-full gap-2 bg-teal-600 px-5 text-sm font-semibold text-white hover:bg-teal-700 sm:min-h-[38px] sm:w-auto sm:text-xs"
             >
               {connectionStatus === "Connecting" ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -292,9 +291,8 @@ export default function MinorDashboardPage() {
               <Button
                 type="button"
                 variant="outline"
-                size="sm"
                 onClick={disconnectEsp32}
-                className="h-9 gap-1.5 text-xs text-rose-600 border-rose-200 hover:bg-rose-50 dark:border-rose-900 dark:hover:bg-rose-950/30"
+                className="min-h-[44px] w-full gap-1.5 border-rose-200 text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:border-rose-900 dark:hover:bg-rose-950/30 sm:min-h-[38px] sm:w-auto"
               >
                 <WifiOff className="h-3.5 w-3.5" />
                 <span>Disconnect</span>
@@ -304,120 +302,118 @@ export default function MinorDashboardPage() {
         </div>
 
         {connectionError && (
-          <div className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-300">
+          <div className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-300">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{connectionError}</span>
+            <span className="min-w-0 break-words">{connectionError}</span>
           </div>
         )}
       </div>
 
       {/* ──────────────────────────────────────────────────────────────────────────
-          2. ECG & PPG SESSION SUMMARY CARDS (CLEAN EMPTY STATE UNTIL DATA ARRIVES)
+          2. ECG & PPG SESSION SUMMARY CARDS (2x2 COMPACT GRID ON MOBILE)
          ────────────────────────────────────────────────────────────────────────── */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-4">
         {/* Card 1: ECG Stream Status */}
-        <Card className="border-slate-200 bg-white shadow-sm dark:border-border dark:bg-card">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-muted-foreground">
-                ECG (AD8232) Samples
+        <Card className="min-w-0 border-slate-200 bg-white shadow-sm dark:border-border dark:bg-card">
+          <CardContent className="p-3 sm:p-4">
+            <div className="flex items-center justify-between gap-1">
+              <span className="truncate text-[11px] font-semibold text-muted-foreground sm:text-xs">
+                ECG (AD8232)
               </span>
-              <Heart className="h-4 w-4 text-rose-500" />
+              <Heart className="h-3.5 w-3.5 shrink-0 text-rose-500 sm:h-4 sm:w-4" />
             </div>
-            <p className="mt-2 text-2xl font-extrabold text-zinc-900 dark:text-foreground">
+            <p className="mt-1.5 text-xl font-extrabold text-zinc-900 dark:text-foreground sm:mt-2 sm:text-2xl">
               {rawEcgStream.length > 0 ? rawEcgStream.length : "—"}
             </p>
-            <p className="mt-1 text-[11px] text-muted-foreground">
+            <p className="mt-0.5 truncate text-[10px] text-muted-foreground sm:text-[11px]">
               {ecgWindowsReady > 0
-                ? `${ecgWindowsReady} × 187-sample beat windows ready`
-                : `Needs ${ML_WINDOW_SIZE} samples per window`}
+                ? `${ecgWindowsReady}×187 beat windows`
+                : `Needs ${ML_WINDOW_SIZE} samples`}
             </p>
           </CardContent>
         </Card>
 
         {/* Card 2: PPG Stream Status */}
-        <Card className="border-slate-200 bg-white shadow-sm dark:border-border dark:bg-card">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-muted-foreground">
-                PPG (MAX30102/105) Red + IR
+        <Card className="min-w-0 border-slate-200 bg-white shadow-sm dark:border-border dark:bg-card">
+          <CardContent className="p-3 sm:p-4">
+            <div className="flex items-center justify-between gap-1">
+              <span className="truncate text-[11px] font-semibold text-muted-foreground sm:text-xs">
+                PPG (Red + IR)
               </span>
-              <Activity className="h-4 w-4 text-teal-600" />
+              <Activity className="h-3.5 w-3.5 shrink-0 text-teal-600 sm:h-4 sm:w-4" />
             </div>
-            <p className="mt-2 text-2xl font-extrabold text-zinc-900 dark:text-foreground">
+            <p className="mt-1.5 text-xl font-extrabold text-zinc-900 dark:text-foreground sm:mt-2 sm:text-2xl">
               {rawPpgStream.length > 0 ? rawPpgStream.length : "—"}
             </p>
-            <p className="mt-1 text-[11px] text-muted-foreground">
+            <p className="mt-0.5 truncate text-[10px] text-muted-foreground sm:text-[11px]">
               {ppgWindowsReady > 0
-                ? `${ppgWindowsReady} × 187-sample Red/IR windows ready`
-                : `Needs ${ML_WINDOW_SIZE} paired samples`}
+                ? `${ppgWindowsReady}×187 Red/IR`
+                : `Needs ${ML_WINDOW_SIZE} pairs`}
             </p>
           </CardContent>
         </Card>
 
         {/* Card 3: Total Hemoglobin (PPG ML Output) */}
-        <Card className="border-slate-200 bg-white shadow-sm dark:border-border dark:bg-card">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-muted-foreground">
-                Estimated Hemoglobin (tHb)
+        <Card className="min-w-0 border-slate-200 bg-white shadow-sm dark:border-border dark:bg-card">
+          <CardContent className="p-3 sm:p-4">
+            <div className="flex items-center justify-between gap-1">
+              <span className="truncate text-[11px] font-semibold text-muted-foreground sm:text-xs">
+                Hemoglobin (tHb)
               </span>
-              <Droplets className="h-4 w-4 text-teal-600" />
+              <Droplets className="h-3.5 w-3.5 shrink-0 text-teal-600 sm:h-4 sm:w-4" />
             </div>
-            <p className="mt-2 text-2xl font-extrabold text-zinc-900 dark:text-foreground">
+            <p className="mt-1.5 text-xl font-extrabold text-zinc-900 dark:text-foreground sm:mt-2 sm:text-2xl">
               {metrics.thb !== null ? `${metrics.thb} g/dL` : "—"}
             </p>
-            <p className="mt-1 text-[11px] text-muted-foreground">
-              {metrics.thb !== null
-                ? "From PPG /predict_hemoglobin"
-                : "Awaiting PPG ML inference"}
+            <p className="mt-0.5 truncate text-[10px] text-muted-foreground sm:text-[11px]">
+              {metrics.thb !== null ? "PPG ML Output" : "Awaiting PPG ML"}
             </p>
           </CardContent>
         </Card>
 
         {/* Card 4: Sampling & Packet Validation */}
-        <Card className="border-slate-200 bg-white shadow-sm dark:border-border dark:bg-card">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-muted-foreground">
-                Stream Rate &amp; Validation
+        <Card className="min-w-0 border-slate-200 bg-white shadow-sm dark:border-border dark:bg-card">
+          <CardContent className="p-3 sm:p-4">
+            <div className="flex items-center justify-between gap-1">
+              <span className="truncate text-[11px] font-semibold text-muted-foreground sm:text-xs">
+                Stream Rate
               </span>
-              <Clock className="h-4 w-4 text-indigo-500" />
+              <Clock className="h-3.5 w-3.5 shrink-0 text-indigo-500 sm:h-4 sm:w-4" />
             </div>
-            <p className="mt-2 text-2xl font-extrabold text-zinc-900 dark:text-foreground">
+            <p className="mt-1.5 text-xl font-extrabold text-zinc-900 dark:text-foreground sm:mt-2 sm:text-2xl">
               {metrics.samplingRateHz !== null
                 ? `${metrics.samplingRateHz} Hz`
                 : "—"}
             </p>
-            <p className="mt-1 text-[11px] text-muted-foreground">
-              Dropped/Invalid: {droppedSamples} · Sync: {lastSyncTime}
+            <p className="mt-0.5 truncate text-[10px] text-muted-foreground sm:text-[11px]">
+              Drop: {droppedSamples} · {lastSyncTime}
             </p>
           </CardContent>
         </Card>
       </div>
 
       {/* ──────────────────────────────────────────────────────────────────────────
-          3. RAW ECG & PPG WAVEFORM CHARTS (NO DUMMY WAVEFORMS)
+          3. RAW ECG & PPG WAVEFORM CHARTS (MOBILE-RESPONSIVE)
          ────────────────────────────────────────────────────────────────────────── */}
-      <Card className="border-slate-200 bg-white shadow-sm dark:border-border dark:bg-card">
-        <CardHeader className="pb-3">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <CardTitle className="text-base font-bold text-zinc-900 dark:text-foreground">
+      <Card className="min-w-0 border-slate-200 bg-white shadow-sm dark:border-border dark:bg-card">
+        <CardHeader className="p-3.5 pb-2.5 sm:p-6 sm:pb-3">
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <CardTitle className="text-sm font-bold text-zinc-900 dark:text-foreground sm:text-base">
                 Raw ECG &amp; PPG Signal Streams
               </CardTitle>
-              <CardDescription className="text-xs text-muted-foreground">
-                Live waveforms populated strictly from ESP32 Wi-Fi packets or loaded CSV recordings
+              <CardDescription className="text-[11px] text-muted-foreground sm:text-xs">
+                Live waveforms from ESP32 Wi-Fi packets or loaded CSVs
               </CardDescription>
             </div>
 
-            <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1 dark:border-border dark:bg-muted/30">
+            <div className="inline-flex w-fit items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1 dark:border-border dark:bg-muted/30">
               {(["1s", "5s", "10s"] as TimebaseScale[]).map((tb) => (
                 <button
                   key={tb}
                   type="button"
                   onClick={() => setTimebase(tb)}
-                  className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                  className={`min-h-[34px] rounded-md px-3 py-1 text-xs font-semibold transition-colors ${
                     timebase === tb
                       ? "bg-white text-zinc-900 shadow-xs dark:bg-card dark:text-foreground"
                       : "text-muted-foreground hover:text-foreground"
@@ -430,32 +426,35 @@ export default function MinorDashboardPage() {
           </div>
         </CardHeader>
 
-        <CardContent className="space-y-6 pt-0">
+        <CardContent className="space-y-4 p-3.5 pt-0 sm:space-y-6 sm:p-6 sm:pt-0">
           {/* Graph 1: PPG (MAX30102/MAX30105) */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-teal-600" />
-                <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-900 dark:text-foreground">
-                  MAX30102 / MAX30105 PPG (Red &amp; IR Channels)
+          <div className="min-w-0 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="h-2 w-2 shrink-0 rounded-full bg-teal-600" />
+                <h3 className="truncate text-[11px] font-bold uppercase tracking-wider text-zinc-900 dark:text-foreground sm:text-xs">
+                  PPG (Red &amp; IR Channels)
                 </h3>
               </div>
-              <span className="text-[11px] text-muted-foreground">
-                {ppgChartData.length} points in window
+              <span className="shrink-0 text-[10px] text-muted-foreground sm:text-[11px]">
+                {ppgChartData.length} pts
               </span>
             </div>
 
-            <div className="h-56 w-full rounded-xl border border-slate-100 bg-slate-50/40 p-2 dark:border-border dark:bg-muted/10">
+            <div className="h-44 w-full min-w-0 rounded-xl border border-slate-100 bg-slate-50/40 p-1.5 dark:border-border dark:bg-muted/10 sm:h-56 sm:p-2">
               {ppgChartData.length === 0 ? (
-                <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
+                <div className="flex h-full items-center justify-center px-4 text-center text-xs text-muted-foreground">
                   No PPG data received yet. Sync with ESP32 or load a PPG CSV.
                 </div>
               ) : (
                 <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={ppgChartData}>
+                  <LineChart
+                    data={ppgChartData}
+                    margin={{ top: 6, right: 8, left: -8, bottom: 0 }}
+                  >
                     <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                    <XAxis dataKey="time" tick={{ fontSize: 10 }} />
-                    <YAxis tick={{ fontSize: 10 }} domain={["auto", "auto"]} />
+                    <XAxis dataKey="time" tick={{ fontSize: 10 }} minTickGap={24} />
+                    <YAxis width={38} tick={{ fontSize: 10 }} domain={["auto", "auto"]} />
                     <Tooltip />
                     <Line
                       type="monotone"
@@ -480,30 +479,33 @@ export default function MinorDashboardPage() {
           </div>
 
           {/* Graph 2: ECG (AD8232) */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-indigo-600" />
-                <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-900 dark:text-foreground">
-                  AD8232 ECG (Raw Signal Stream)
+          <div className="min-w-0 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="h-2 w-2 shrink-0 rounded-full bg-indigo-600" />
+                <h3 className="truncate text-[11px] font-bold uppercase tracking-wider text-zinc-900 dark:text-foreground sm:text-xs">
+                  AD8232 ECG (Raw Stream)
                 </h3>
               </div>
-              <span className="text-[11px] text-muted-foreground">
-                {ecgChartData.length} points in window
+              <span className="shrink-0 text-[10px] text-muted-foreground sm:text-[11px]">
+                {ecgChartData.length} pts
               </span>
             </div>
 
-            <div className="h-56 w-full rounded-xl border border-slate-100 bg-slate-50/40 p-2 dark:border-border dark:bg-muted/10">
+            <div className="h-44 w-full min-w-0 rounded-xl border border-slate-100 bg-slate-50/40 p-1.5 dark:border-border dark:bg-muted/10 sm:h-56 sm:p-2">
               {ecgChartData.length === 0 ? (
-                <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
+                <div className="flex h-full items-center justify-center px-4 text-center text-xs text-muted-foreground">
                   No ECG data received yet. Sync with ESP32 or load an ECG CSV.
                 </div>
               ) : (
                 <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={ecgChartData}>
+                  <LineChart
+                    data={ecgChartData}
+                    margin={{ top: 6, right: 8, left: -8, bottom: 0 }}
+                  >
                     <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                    <XAxis dataKey="time" tick={{ fontSize: 10 }} />
-                    <YAxis tick={{ fontSize: 10 }} domain={["auto", "auto"]} />
+                    <XAxis dataKey="time" tick={{ fontSize: 10 }} minTickGap={24} />
+                    <YAxis width={38} tick={{ fontSize: 10 }} domain={["auto", "auto"]} />
                     <Tooltip />
                     <Line
                       type="monotone"
@@ -524,26 +526,26 @@ export default function MinorDashboardPage() {
       {/* ──────────────────────────────────────────────────────────────────────────
           4. EXISTING ML PROCESSING PIPELINE (187-SAMPLE WINDOWING -> NGROK APIS)
          ────────────────────────────────────────────────────────────────────────── */}
-      <Card className="border-slate-200 bg-white shadow-sm dark:border-border dark:bg-card">
-        <CardHeader className="pb-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-50 text-teal-600 dark:bg-teal-950/60 dark:text-teal-400">
+      <Card className="min-w-0 border-slate-200 bg-white shadow-sm dark:border-border dark:bg-card">
+        <CardHeader className="p-3.5 pb-3 sm:p-6 sm:pb-4">
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-600 dark:bg-teal-950/60 dark:text-teal-400">
                 <BrainCircuit className="h-5 w-5" />
               </div>
-              <div>
-                <CardTitle className="text-base font-bold text-zinc-900 dark:text-foreground">
-                  ECG &amp; PPG ML Processing Pipeline
+              <div className="min-w-0">
+                <CardTitle className="text-sm font-bold text-zinc-900 dark:text-foreground sm:text-base">
+                  ECG &amp; PPG ML Pipeline
                 </CardTitle>
-                <CardDescription className="text-xs text-muted-foreground">
-                  Feeds validated 187-sample windows into POST /predict_ecg and POST /predict_hemoglobin
+                <CardDescription className="text-[11px] text-muted-foreground sm:text-xs">
+                  Segments 187-sample windows to /predict_ecg &amp; /predict_hemoglobin
                 </CardDescription>
               </div>
             </div>
 
             {mlMeta && (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-200 bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-teal-700 dark:border-teal-800 dark:bg-teal-950/40 dark:text-teal-300">
-                <CheckCircle2 className="h-3.5 w-3.5" />
+              <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-teal-200 bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-teal-700 dark:border-teal-800 dark:bg-teal-950/40 dark:text-teal-300">
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                 {mlMeta.ecgWindowsSent ? `${mlMeta.ecgWindowsSent}×187 ECG` : ""}
                 {mlMeta.ecgWindowsSent && mlMeta.ppgWindowsSent ? " · " : ""}
                 {mlMeta.ppgWindowsSent ? `${mlMeta.ppgWindowsSent}×187 PPG` : ""}
@@ -552,18 +554,18 @@ export default function MinorDashboardPage() {
           </div>
         </CardHeader>
 
-        <CardContent className="space-y-5 pt-0">
-          <div className="grid grid-cols-1 gap-4 rounded-xl border border-slate-100 bg-slate-50/70 p-4 dark:border-border dark:bg-muted/20 lg:grid-cols-12">
+        <CardContent className="space-y-4 p-3.5 pt-0 sm:space-y-5 sm:p-6 sm:pt-0">
+          <div className="grid grid-cols-1 gap-3.5 rounded-xl border border-slate-100 bg-slate-50/70 p-3 dark:border-border dark:bg-muted/20 sm:gap-4 sm:p-4 lg:grid-cols-12">
             {/* Source Selection */}
-            <div className="space-y-2 lg:col-span-5">
-              <label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <div className="min-w-0 space-y-2 lg:col-span-5">
+              <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground sm:text-[11px]">
                 Data Input for ML Pipeline
               </label>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="grid grid-cols-3 gap-1.5 sm:flex sm:flex-wrap">
                 {(
                   [
-                    { id: "live", label: "Live ESP32 Stream" },
-                    { id: "recording", label: "Wi-Fi Collector CSV" },
+                    { id: "live", label: "Live Stream" },
+                    { id: "recording", label: "Saved CSV" },
                     { id: "upload", label: "Upload CSV" },
                   ] as const
                 ).map((tab) => (
@@ -571,10 +573,10 @@ export default function MinorDashboardPage() {
                     key={tab.id}
                     type="button"
                     onClick={() => setMlSourceMode(tab.id)}
-                    className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                    className={`min-h-[40px] rounded-lg px-2 py-1.5 text-center text-xs font-semibold transition-colors sm:min-h-[34px] sm:px-2.5 ${
                       mlSourceMode === tab.id
                         ? "bg-teal-600 text-white shadow-xs"
-                        : "bg-white text-zinc-600 border border-slate-200 hover:bg-slate-100 dark:bg-card dark:border-border dark:text-zinc-300"
+                        : "border border-slate-200 bg-white text-zinc-600 hover:bg-slate-100 dark:border-border dark:bg-card dark:text-zinc-300"
                     }`}
                   >
                     {tab.label}
@@ -583,25 +585,25 @@ export default function MinorDashboardPage() {
               </div>
 
               {mlSourceMode === "live" && (
-                <p className="pt-1 text-xs text-muted-foreground">
+                <p className="pt-0.5 text-xs text-muted-foreground">
                   Live buffer: {rawEcgStream.length} ECG ({ecgWindowsReady}×187) ·{" "}
                   {rawPpgStream.length} PPG ({ppgWindowsReady}×187)
                 </p>
               )}
 
               {mlSourceMode === "recording" && (
-                <div className="flex items-center gap-2 pt-1">
+                <div className="flex min-w-0 items-center gap-2 pt-0.5">
                   <select
                     value={selectedRecording}
                     onChange={(e) => setSelectedRecording(e.target.value)}
-                    className="flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-800 focus:border-teal-500 focus:outline-none dark:border-border dark:bg-background dark:text-foreground"
+                    className="min-h-[44px] min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-800 focus:border-teal-500 focus:outline-none dark:border-border dark:bg-background dark:text-foreground sm:min-h-[38px]"
                   >
                     {recordings.length === 0 ? (
                       <option value="">No CSV recordings found</option>
                     ) : (
                       recordings.map((rec) => (
                         <option key={rec.name} value={rec.name}>
-                          {rec.name} ({rec.sampleCount} samples · {rec.windowCount}×187)
+                          {rec.name} ({rec.sampleCount} · {rec.windowCount}×187)
                         </option>
                       ))
                     )}
@@ -609,21 +611,20 @@ export default function MinorDashboardPage() {
                   <Button
                     type="button"
                     variant="outline"
-                    size="sm"
                     onClick={refreshRecordings}
-                    className="h-8 px-2.5 text-xs"
+                    className="min-h-[44px] shrink-0 px-3 text-xs sm:min-h-[38px]"
                     title="Refresh recordings"
                   >
-                    <RefreshCw className="h-3.5 w-3.5" />
+                    <RefreshCw className="h-4 w-4" />
                   </Button>
                 </div>
               )}
 
               {mlSourceMode === "upload" && (
-                <div className="pt-1">
-                  <label className="flex cursor-pointer items-center justify-between rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-xs text-zinc-600 hover:border-teal-500 dark:border-border dark:bg-background dark:text-muted-foreground">
-                    <span className="flex items-center gap-2 truncate">
-                      <Upload className="h-3.5 w-3.5 text-teal-600 shrink-0" />
+                <div className="pt-0.5">
+                  <label className="flex min-h-[44px] cursor-pointer items-center justify-between rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-xs text-zinc-600 hover:border-teal-500 dark:border-border dark:bg-background dark:text-muted-foreground">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Upload className="h-4 w-4 shrink-0 text-teal-600" />
                       <span className="truncate">
                         {uploadedCsvFile
                           ? uploadedCsvFile.name
@@ -644,28 +645,26 @@ export default function MinorDashboardPage() {
             </div>
 
             {/* ML Base URL */}
-            <div className="space-y-2 lg:col-span-4">
-              <label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                Ngrok ML API Base URL
+            <div className="min-w-0 space-y-1.5 lg:col-span-4">
+              <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground sm:text-[11px]">
+                ML API Base URL
               </label>
               <input
                 type="url"
                 value={mlBaseUrl}
                 onChange={(e) => setMlBaseUrl(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-mono text-zinc-800 focus:border-teal-500 focus:outline-none dark:border-border dark:bg-background dark:text-foreground"
+                className="min-h-[44px] w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-mono text-zinc-800 focus:border-teal-500 focus:outline-none dark:border-border dark:bg-background dark:text-foreground sm:min-h-[38px] sm:text-xs"
               />
-              <p className="text-[11px] text-muted-foreground">
-                Routes to <code>/predict_ecg</code> &amp;{" "}
-                <code>/predict_hemoglobin</code>
+              <p className="truncate text-[11px] text-muted-foreground">
+                <code>/predict_ecg</code> &amp; <code>/predict_hemoglobin</code>
               </p>
             </div>
 
             {/* Run Buttons */}
             <div className="flex flex-col justify-end gap-2 lg:col-span-3">
-              <div className="flex flex-wrap gap-1.5">
+              <div className="grid grid-cols-2 gap-2">
                 <Button
                   type="button"
-                  size="sm"
                   disabled={
                     isRunningMl ||
                     (mlSourceMode === "live" && ecgWindowsReady === 0) ||
@@ -673,14 +672,13 @@ export default function MinorDashboardPage() {
                     (mlSourceMode === "upload" && !uploadedCsvFile)
                   }
                   onClick={() => handleRunMl("ecg")}
-                  className="flex-1 h-8 gap-1.5 bg-rose-600 text-xs text-white hover:bg-rose-700"
+                  className="min-h-[44px] gap-1.5 bg-rose-600 text-xs font-semibold text-white hover:bg-rose-700 sm:min-h-[38px]"
                 >
-                  <Play className="h-3 w-3" />
+                  <Play className="h-3.5 w-3.5" />
                   <span>ECG ML</span>
                 </Button>
                 <Button
                   type="button"
-                  size="sm"
                   disabled={
                     isRunningMl ||
                     (mlSourceMode === "live" && ppgWindowsReady === 0) ||
@@ -688,16 +686,15 @@ export default function MinorDashboardPage() {
                     (mlSourceMode === "upload" && !uploadedCsvFile)
                   }
                   onClick={() => handleRunMl("ppg")}
-                  className="flex-1 h-8 gap-1.5 bg-teal-600 text-xs text-white hover:bg-teal-700"
+                  className="min-h-[44px] gap-1.5 bg-teal-600 text-xs font-semibold text-white hover:bg-teal-700 sm:min-h-[38px]"
                 >
-                  <Play className="h-3 w-3" />
+                  <Play className="h-3.5 w-3.5" />
                   <span>PPG ML</span>
                 </Button>
               </div>
               <Button
                 type="button"
                 variant="outline"
-                size="sm"
                 disabled={
                   isRunningMl ||
                   (mlSourceMode === "live" &&
@@ -707,7 +704,7 @@ export default function MinorDashboardPage() {
                   (mlSourceMode === "upload" && !uploadedCsvFile)
                 }
                 onClick={() => handleRunMl("both")}
-                className="h-8 w-full gap-1.5 text-xs font-semibold"
+                className="min-h-[44px] w-full gap-1.5 text-xs font-semibold sm:min-h-[38px]"
               >
                 <Sparkles className="h-3.5 w-3.5 text-teal-600" />
                 <span>
@@ -718,51 +715,49 @@ export default function MinorDashboardPage() {
           </div>
 
           {/* Results Grid */}
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2 lg:gap-4">
             {/* ECG Arrhythmia Output */}
-            <div className="rounded-xl border border-slate-200 bg-slate-50/40 p-4 dark:border-border dark:bg-muted/10">
-              <div className="mb-3 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Heart className="h-4 w-4 text-rose-500" />
-                  <h4 className="text-sm font-bold text-zinc-900 dark:text-foreground">
-                    ECG Arrhythmia Classifier (POST /predict_ecg)
+            <div className="min-w-0 rounded-xl border border-slate-200 bg-slate-50/40 p-3.5 dark:border-border dark:bg-muted/10 sm:p-4">
+              <div className="mb-2.5 flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <Heart className="h-4 w-4 shrink-0 text-rose-500" />
+                  <h4 className="truncate text-xs font-bold text-zinc-900 dark:text-foreground sm:text-sm">
+                    ECG Arrhythmia Classifier
                   </h4>
                 </div>
-                <span className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-zinc-600 dark:bg-muted dark:text-muted-foreground">
-                  187 samples / beat
+                <span className="shrink-0 rounded bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-zinc-600 dark:bg-muted dark:text-muted-foreground">
+                  187 / beat
                 </span>
               </div>
 
               {ecgMlError && (
                 <div className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-300">
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                  <span className="break-all">{ecgMlError}</span>
+                  <span className="min-w-0 break-words">{ecgMlError}</span>
                 </div>
               )}
 
               {!ecgMlError && !ecgMlResult && (
-                <p className="text-xs text-muted-foreground">
+                <p className="text-xs leading-relaxed text-muted-foreground">
                   No ECG ML output yet. Collect at least 187 ECG samples or load a CSV to run inference.
                 </p>
               )}
 
               {ecgMlResult && (
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between rounded-lg border border-slate-100 bg-white p-3 dark:border-border dark:bg-card">
-                    <div>
-                      <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                        Classification Output
-                      </p>
-                      <p className="text-base font-extrabold text-zinc-900 dark:text-foreground">
-                        {ecgSummaryLabel}
-                      </p>
-                    </div>
+                <div className="space-y-2.5">
+                  <div className="rounded-lg border border-slate-100 bg-white p-3 dark:border-border dark:bg-card">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Classification Output
+                    </p>
+                    <p className="mt-0.5 text-base font-extrabold text-zinc-900 dark:text-foreground">
+                      {ecgSummaryLabel}
+                    </p>
                   </div>
                   <details className="text-[11px] text-muted-foreground">
-                    <summary className="cursor-pointer font-semibold hover:text-foreground">
+                    <summary className="cursor-pointer py-1 font-semibold hover:text-foreground">
                       View raw JSON response
                     </summary>
-                    <pre className="mt-2 max-h-40 overflow-auto rounded-lg bg-zinc-950 p-2.5 text-[11px] text-emerald-300">
+                    <pre className="mt-2 max-h-40 max-w-full overflow-auto rounded-lg bg-zinc-950 p-2.5 text-[11px] text-emerald-300">
                       {JSON.stringify(ecgMlResult, null, 2)}
                     </pre>
                   </details>
@@ -771,54 +766,52 @@ export default function MinorDashboardPage() {
             </div>
 
             {/* PPG Hemoglobin Output */}
-            <div className="rounded-xl border border-slate-200 bg-slate-50/40 p-4 dark:border-border dark:bg-muted/10">
-              <div className="mb-3 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Droplets className="h-4 w-4 text-teal-600" />
-                  <h4 className="text-sm font-bold text-zinc-900 dark:text-foreground">
-                    PPG Hemoglobin Estimation (POST /predict_hemoglobin)
+            <div className="min-w-0 rounded-xl border border-slate-200 bg-slate-50/40 p-3.5 dark:border-border dark:bg-muted/10 sm:p-4">
+              <div className="mb-2.5 flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <Droplets className="h-4 w-4 shrink-0 text-teal-600" />
+                  <h4 className="truncate text-xs font-bold text-zinc-900 dark:text-foreground sm:text-sm">
+                    PPG Hemoglobin Estimation
                   </h4>
                 </div>
-                <span className="rounded bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-zinc-600 dark:bg-muted dark:text-muted-foreground">
-                  Red + IR (187 each)
+                <span className="shrink-0 rounded bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-zinc-600 dark:bg-muted dark:text-muted-foreground">
+                  Red + IR (187)
                 </span>
               </div>
 
               {ppgMlError && (
                 <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300">
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                  <span className="break-all">{ppgMlError}</span>
+                  <span className="min-w-0 break-words">{ppgMlError}</span>
                 </div>
               )}
 
               {!ppgMlError && !ppgMlResult && (
-                <p className="text-xs text-muted-foreground">
+                <p className="text-xs leading-relaxed text-muted-foreground">
                   No PPG ML output yet. Collect at least 187 paired Red/IR samples or load a PPG CSV to estimate Hemoglobin.
                 </p>
               )}
 
               {ppgMlResult && (
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between rounded-lg border border-slate-100 bg-white p-3 dark:border-border dark:bg-card">
-                    <div>
-                      <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                        Estimated Hemoglobin (tHb)
-                      </p>
-                      <p className="text-xl font-extrabold text-teal-700 dark:text-teal-400">
-                        {Array.isArray(ppgMlResult.predictions) &&
-                        ppgMlResult.predictions[0]
-                          ? `${ppgMlResult.predictions[0].hemoglobin_g_dL} ${
-                              ppgMlResult.predictions[0].unit || "g/dL"
-                            }`
-                          : "—"}
-                      </p>
-                    </div>
+                <div className="space-y-2.5">
+                  <div className="rounded-lg border border-slate-100 bg-white p-3 dark:border-border dark:bg-card">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Estimated Hemoglobin (tHb)
+                    </p>
+                    <p className="mt-0.5 text-xl font-extrabold text-teal-700 dark:text-teal-400">
+                      {Array.isArray(ppgMlResult.predictions) &&
+                      ppgMlResult.predictions[0]
+                        ? `${ppgMlResult.predictions[0].hemoglobin_g_dL} ${
+                            ppgMlResult.predictions[0].unit || "g/dL"
+                          }`
+                        : "—"}
+                    </p>
                   </div>
                   <details className="text-[11px] text-muted-foreground">
-                    <summary className="cursor-pointer font-semibold hover:text-foreground">
+                    <summary className="cursor-pointer py-1 font-semibold hover:text-foreground">
                       View raw JSON response
                     </summary>
-                    <pre className="mt-2 max-h-40 overflow-auto rounded-lg bg-zinc-950 p-2.5 text-[11px] text-emerald-300">
+                    <pre className="mt-2 max-h-40 max-w-full overflow-auto rounded-lg bg-zinc-950 p-2.5 text-[11px] text-emerald-300">
                       {JSON.stringify(ppgMlResult, null, 2)}
                     </pre>
                   </details>

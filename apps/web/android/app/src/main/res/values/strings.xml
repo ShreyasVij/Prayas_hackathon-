@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">ESP32 Minor</string>
-    <string name="title_activity_main">ESP32 Minor</string>
+    <string name="app_name">Medora</string>
+    <string name="title_activity_main">Medora</string>
     <string name="package_name">com.prayas.minor</string>
     <string name="custom_url_scheme">com.prayas.minor</string>
 </resources>
